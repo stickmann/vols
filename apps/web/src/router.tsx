@@ -24,6 +24,7 @@ export const router = createBrowserRouter([
       { path: "documents", lazy: async () => ({ Component: (await import("./features/documents/DocumentsPage.js")).DocumentsPage }) },
       { path: "profile", lazy: async () => ({ Component: (await import("./features/auth/ProfilePage.js")).ProfilePage }) },
       { path: "settings/users", lazy: async () => ({ Component: (await import("./features/auth/UsersPage.js")).UsersPage }) },
+      { path: "import", lazy: async () => ({ Component: (await import("./features/import/ImportPage.js")).ImportPage }) },
       { path: "trash", lazy: async () => ({ Component: (await import("./features/trash/TrashPage.js")).TrashPage }) },
       { path: "catalog/cables", element: <CableTypesListPage /> },
       { path: "catalog/cables/new", element: <CableTypeEditorPage /> },

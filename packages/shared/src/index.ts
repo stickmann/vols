@@ -7,3 +7,4 @@ export * from "./presets.js";
 export * from "./splicing.js";
 export * from "./splicing-view.js";
 export * from "./trace.js";
+export * from "./import.js";

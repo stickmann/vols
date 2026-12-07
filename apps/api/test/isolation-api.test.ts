@@ -262,6 +262,31 @@ const checks: Record<string, Check | string> = {
     expect(text).toContain(b.sites.pop.id);
   },
 
+  // --- импорт: разбор файла не читает базу; точки и линии привязываются только к своим местам
+  "POST /api/v1/import/parse": "разбор файла без обращения к базе",
+  "POST /api/v1/import/apply": async () => {
+    // Точка ровно в месте оператора А и линия между двумя его местами.
+    const at = async (id: string) => {
+      const [r] = await owner.db.execute<{ x: number; y: number }>(
+        sql`SELECT ST_X(geom) AS x, ST_Y(geom) AS y FROM sites WHERE id = ${id}`,
+      );
+      return [r!.x, r!.y];
+    };
+    const p1 = await at(a.sites.p1.id);
+    const p2 = await at(a.sites.p2.id);
+    // Оператор без своей сети: у Б демо-сеть в тех же координатах, и совпадение с его местами законно.
+    const C = await newTenant(app.db);
+    const r = await call(C, "POST", "/import/apply", {
+      source: "чужие координаты",
+      points: [{ kind: "pole", position: p1 }],
+      lines: [{ kind: "aerial", coordinates: [p1, p2] }],
+    });
+    expect(r.status, r.text).toBe(201);
+    // Своих мест в этих координатах нет — точка создаёт новое место, а не совпадает с местом А.
+    expect(r.body).toMatchObject({ sitesCreated: 1, sitesMatched: 0, endpointSites: 1, routesCreated: 1 });
+    expectNoForeignIds(r.text);
+  },
+
   // --- корзина
   "GET /api/v1/operations": async () => expectNoForeignIds((await asB("GET", "/operations")).text),
   "POST /api/v1/operations/:id/undo": async () => expectNotFound(await asB("POST", `/operations/${a.operation}/undo`)),

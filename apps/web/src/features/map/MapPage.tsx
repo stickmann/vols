@@ -60,7 +60,11 @@ export function MapPage() {
     return trace ? { type: "trace", id: trace } : site ? { type: "site", id: site } : null;
   });
   const [traceView, setTraceView] = useState<TraceView | null>(null);
-  const [focus, setFocus] = useState<MapViewProps["focus"]>(null);
+  // ?bbox=w,s,e,n — показать область (например, после импорта).
+  const [focus, setFocus] = useState<MapViewProps["focus"]>(() => {
+    const b = search.get("bbox")?.split(",").map(Number);
+    return b && b.length === 4 && b.every(Number.isFinite) ? { bounds: b as [number, number, number, number] } : null;
+  });
   const [chooser, setChooser] = useState<{
     x: number;
     y: number;

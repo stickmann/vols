@@ -9,7 +9,7 @@ interface Operation {
   id: string;
   kind: string;
   title: string;
-  summary: { kind: "delete" | "change"; text: string }[] | null;
+  summary: { kind: "delete" | "change" | "add"; text: string }[] | null;
   createdAt: string;
   undoneAt: string | null;
   userName: string | null;
@@ -41,12 +41,14 @@ export function TrashPage() {
     <div className="mx-auto max-w-3xl p-4 md:p-6">
       <h1 className="text-xl font-semibold">Корзина</h1>
       <p className="mb-4 text-sm text-slate-500">
-        Удаления, очистки разварки и выводы кабелей за 30 дней. Восстановление возвращает всё, что изменила операция: объекты,
-        сварки, транзит, пролёты кабелей.
+        Удаления, очистки разварки, выводы кабелей и импорты за 30 дней. Восстановление возвращает всё, что изменила операция:
+        объекты, сварки, транзит, пролёты кабелей; отмена импорта удаляет всё, что он создал.
       </p>
       {restored && (
         <div className="mb-3">
-          <Alert tone="info">Восстановлено: {restored}</Alert>
+          <Alert tone="info">
+            {restored.startsWith("Импорт") ? "Отменено" : "Восстановлено"}: {restored}
+          </Alert>
         </div>
       )}
       {list.isPending && <p className="text-sm text-slate-500">Загрузка…</p>}
@@ -69,7 +71,7 @@ export function TrashPage() {
                     {op.userName && ` · ${op.userName}`}
                   </div>
                 </div>
-                {op.undoneAt && <Badge tone="green">восстановлено</Badge>}
+                {op.undoneAt && <Badge tone="green">{op.kind === "import" ? "отменено" : "восстановлено"}</Badge>}
                 {op.canUndo && canEdit && (
                   <Button
                     size="sm"
@@ -83,7 +85,7 @@ export function TrashPage() {
                       });
                     }}
                   >
-                    Восстановить
+                    {op.kind === "import" ? "Отменить импорт" : "Восстановить"}
                   </Button>
                 )}
               </div>
@@ -91,8 +93,11 @@ export function TrashPage() {
                 <ul className="mt-2 space-y-0.5 text-xs text-slate-600">
                   {op.summary.map((e, i) => (
                     <li key={i} className="flex gap-1.5">
-                      <span aria-hidden className={e.kind === "delete" ? "text-red-500" : "text-slate-400"}>
-                        {e.kind === "delete" ? "✕" : "↻"}
+                      <span
+                        aria-hidden
+                        className={e.kind === "delete" ? "text-red-500" : e.kind === "add" ? "text-green-600" : "text-slate-400"}
+                      >
+                        {e.kind === "delete" ? "✕" : e.kind === "add" ? "+" : "↻"}
                       </span>
                       {e.text}
                     </li>

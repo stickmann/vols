@@ -10,6 +10,7 @@ type NavItem = { to: string; label: string; min?: Role } | { section: string; mi
 const nav: NavItem[] = [
   { to: "/map", label: "Карта" },
   { to: "/documents", label: "Документы" },
+  { to: "/import", label: "Импорт", min: "designer" },
   { to: "/trash", label: "Корзина" },
   { section: "Справочники" },
   { to: "/catalog/cables", label: "Типы кабелей" },
