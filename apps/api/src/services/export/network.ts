@@ -324,7 +324,15 @@ async function connectionRows(tx: Tx): Promise<ConnRow[]> {
   const end = (t: string) =>
     sql.raw(`
     CASE WHEN ${t}.kind = 'fiber_end' THEN
-      coalesce(${t}_c.name, ${t}_ct.name) || ' · мод. ' || ${t}_f.module_no || ' · вол. ' || ${t}_f.number
+      coalesce(${t}_c.name, ${t}_ct.name)
+        -- Два конца с одной подписью в корпусе (кабель разрезан транзитом) — указываем сторону.
+        || CASE WHEN ${t}.equipment_id IS NOT NULL AND (
+             SELECT count(*) FROM cable_spans x JOIN cables xc ON xc.id = x.cable_id
+             JOIN cable_types xt ON xt.id = xc.cable_type_id
+             WHERE ${t}.equipment_id IN (x.from_equipment_id, x.to_equipment_id)
+               AND coalesce(xc.name, xt.name) = coalesce(${t}_c.name, ${t}_ct.name)) > 1
+           THEN ' → ' || coalesce(${t}_far.name, ${t}_far.address) ELSE '' END
+        || ' · мод. ' || ${t}_f.module_no || ' · вол. ' || ${t}_f.number
         || coalesce(' (' || ${t}_cf.color_name || ')', '')
     ELSE
       coalesce(${t}_e.name, ${t}_m.name) || ' · '
@@ -337,6 +345,7 @@ async function connectionRows(tx: Tx): Promise<ConnRow[]> {
     LEFT JOIN fibers ${t}_f ON ${t}_f.id = ${t}.fiber_id
     LEFT JOIN cable_spans ${t}_sp ON ${t}_sp.id = ${t}_f.span_id
     LEFT JOIN cables ${t}_c ON ${t}_c.id = ${t}_sp.cable_id
+    LEFT JOIN sites ${t}_far ON ${t}_far.id = CASE ${t}.fiber_side WHEN 'a' THEN ${t}_sp.to_site_id ELSE ${t}_sp.from_site_id END
     LEFT JOIN cable_types ${t}_ct ON ${t}_ct.id = ${t}_c.cable_type_id
     LEFT JOIN cable_type_fibers ${t}_cf ON ${t}_cf.cable_type_id = ${t}_ct.id AND ${t}_cf.number = ${t}_f.number
     LEFT JOIN equipment ${t}_e ON ${t}_e.id = ${t}.equipment_id

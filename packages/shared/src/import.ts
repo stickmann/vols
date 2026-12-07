@@ -114,7 +114,7 @@ export interface ImportResult {
 
 // ---------------------------------------------------------------- таблицы (Excel, CSV)
 
-export const tableTargets = ["sites", "routes", "equipment", "cables"] as const;
+export const tableTargets = ["sites", "routes", "equipment", "cables", "connections"] as const;
 export type TableTarget = (typeof tableTargets)[number];
 
 export const TABLE_TARGET_LABELS: Record<TableTarget, string> = {
@@ -122,6 +122,7 @@ export const TABLE_TARGET_LABELS: Record<TableTarget, string> = {
   routes: "Трассы",
   equipment: "Оборудование",
   cables: "Кабели",
+  connections: "Соединения",
 };
 
 export interface TableField {
@@ -229,7 +230,70 @@ export const TABLE_FIELDS: Record<TableTarget, TableField[]> = {
     F.notes,
     F.id,
   ],
+  connections: [
+    { key: "site", label: "Место", synonyms: ["место", "site", "опора", "колодец", "место установки"] },
+    {
+      key: "container",
+      label: "Корпус",
+      required: true,
+      synonyms: ["корпус", "муфта", "кросс", "ящик", "оборудование", "closure", "номер муфты", "название муфты"],
+      hint: "Муфта, кросс или абонентский ящик",
+    },
+    {
+      key: "kind",
+      label: "Вид соединения",
+      synonyms: ["вид соединения", "тип соединения", "вид", "тип", "соединение"],
+      hint: "Сварка, механический сплайс, патч-корд; без колонки — по портам",
+    },
+    {
+      key: "a",
+      label: "Откуда одной колонкой",
+      synonyms: ["откуда", "конец а", "сторона а", "from", "волокно откуда"],
+      hint: "${end_hint}",
+    },
+    {
+      key: "aCable",
+      label: "Откуда: кабель",
+      synonyms: ["кабель а", "кабель 1", "кабель откуда", "откуда кабель", "входящий кабель", "кабель вход"],
+    },
+    { key: "aModule", label: "Откуда: модуль", synonyms: ["модуль а", "модуль 1", "модуль откуда", "откуда модуль"] },
+    {
+      key: "aFiber",
+      label: "Откуда: волокно",
+      synonyms: ["волокно а", "волокно 1", "вол а", "волокно откуда", "откуда волокно", "номер волокна а"],
+      hint: "Номер волокна (в модуле, если указан модуль) или порт: «выход 2»",
+    },
+    { key: "b", label: "Куда одной колонкой", synonyms: ["куда", "конец б", "сторона б", "to", "волокно куда"] },
+    {
+      key: "bCable",
+      label: "Куда: кабель",
+      synonyms: ["кабель б", "кабель 2", "кабель куда", "куда кабель", "исходящий кабель", "кабель выход"],
+    },
+    { key: "bModule", label: "Куда: модуль", synonyms: ["модуль б", "модуль 2", "модуль куда", "куда модуль"] },
+    {
+      key: "bFiber",
+      label: "Куда: волокно",
+      synonyms: ["волокно б", "волокно 2", "вол б", "волокно куда", "куда волокно", "номер волокна б"],
+    },
+    { key: "loss", label: "Потери, дБ", synonyms: ["потери дб", "потери", "затухание", "затухание дб", "loss"] },
+    { key: "tray", label: "Кассета", synonyms: ["кассета", "номер кассеты", "tray", "лоток"] },
+    { key: "slot", label: "Место в кассете", synonyms: ["место в кассете", "ложемент", "позиция", "slot", "гильза"] },
+    { key: "date", label: "Дата", synonyms: ["дата", "дата сварки", "дата монтажа", "date"] },
+    { key: "performer", label: "Исполнитель", synonyms: ["исполнитель", "монтажник", "сварщик", "бригада", "performed by"] },
+    F.notes,
+  ],
 };
+
+/** Чего не хватает в сопоставлении колонок листа, чтобы его импортировать. */
+export function missingFields(target: TableTarget, mapping: Record<string, number>): string[] {
+  const need = TABLE_FIELDS[target].filter((f) => f.required && !(f.key in mapping)).map((f) => f.label);
+  if (target === "sites" && !("coords" in mapping) && !("lat" in mapping && "lng" in mapping)) need.push("координаты");
+  if (target === "connections") {
+    if (!("a" in mapping) && !("aFiber" in mapping)) need.push("откуда");
+    if (!("b" in mapping) && !("bFiber" in mapping)) need.push("куда");
+  }
+  return need;
+}
 
 /** Заголовок колонки для сравнения с синонимами. */
 export const normalizeHeader = (s: string) =>

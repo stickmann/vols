@@ -44,9 +44,15 @@ const counts = (tenant: string) =>
     const [r] = await tx.execute<Record<string, number>>(sql`
       SELECT (SELECT count(*)::int FROM sites) AS sites, (SELECT count(*)::int FROM routes) AS routes,
              (SELECT count(*)::int FROM equipment) AS equipment, (SELECT count(*)::int FROM cables) AS cables,
-             (SELECT count(*)::int FROM fibers) AS fibers`);
+             (SELECT count(*)::int FROM fibers) AS fibers, (SELECT count(*)::int FROM connections) AS connections`);
     return r!;
   });
+
+const exportXlsx = async (tenant: string) =>
+  (await api.inject({ method: "GET", url: "/api/v1/export/network.xlsx", headers: { "x-tenant-id": tenant } })).rawPayload;
+/** Лист «Соединения» нашей выгрузки — как его прочитает импорт. */
+const connectionSheet = async (tenant: string) =>
+  (await parse(tenant, await exportXlsx(tenant), "x.xlsx")).body.sheets.find((s) => s.name === "Соединения")!.rows;
 
 describe("распознавание колонок", () => {
   it("заголовки нашей выгрузки и чужих таблиц", () => {
@@ -101,7 +107,7 @@ describe("Excel: выгрузка → импорт", () => {
       ["Трассы", "routes"],
       ["Оборудование", "equipment"],
       ["Кабели", "cables"],
-      ["Соединения", null],
+      ["Соединения", "connections"],
     ]);
     expect(p.sheets[0]!.mapping).toMatchObject({ kind: 0, name: 1, address: 2, status: 3, lat: 4, lng: 5, notes: 7, id: 8 });
 
@@ -114,6 +120,7 @@ describe("Excel: выгрузка → импорт", () => {
       ["routes", 4, 0],
       ["equipment", 5, 0],
       ["cables", 2, 0],
+      ["connections", 19, 0],
     ]);
     expect(await counts(b)).toMatchObject({ sites: 0, routes: 0, equipment: 0, cables: 0 });
 
@@ -141,6 +148,7 @@ describe("Excel: выгрузка → импорт", () => {
         ),
       );
     expect(await nested(b)).toEqual(await nested(a));
+    expect(await connectionSheet(b)).toEqual(await connectionSheet(a));
 
     // Повторный импорт того же файла ничего не создаёт.
     const again = await send(b, "apply", plan(p));
@@ -149,6 +157,7 @@ describe("Excel: выгрузка → импорт", () => {
       [0, 4, 0],
       [0, 5, 0],
       [0, 2, 0],
+      [0, 19, 0],
     ]);
     expect(await counts(b)).toEqual(await counts(a));
 
@@ -159,7 +168,7 @@ describe("Excel: выгрузка → импорт", () => {
       headers: { "x-tenant-id": b },
     });
     expect(undo.statusCode, undo.body).toBe(200);
-    expect(await counts(b)).toEqual({ sites: 0, routes: 0, equipment: 0, cables: 0, fibers: 0 });
+    expect(await counts(b)).toEqual({ sites: 0, routes: 0, equipment: 0, cables: 0, fibers: 0, connections: 0 });
   });
 
   it("строка с id своего объекта обновляет его", async () => {
@@ -318,6 +327,115 @@ describe("Excel: чужая таблица с ошибками", () => {
     const bad = await parse(t, xls, "old.xls");
     expect(bad.status).toBe(422);
     expect(bad.body.error).toMatch(/\.xlsx/);
+  });
+});
+
+describe("Excel: журнал разварки", () => {
+  it("заводит транзитный кабель в новую муфту, режет сваренные волокна, номер волокна — в модуле", async () => {
+    const t = await newTenant(db.db);
+    await withTenant(db.db, { tenantId: t }, (tx) => createDemoNetwork(tx, t));
+    const trunk = "Магистраль УС1–М1";
+    const book = xlsx([
+      {
+        name: "Муфты",
+        columns: [{ header: "Наименование" }, { header: "Модель" }, { header: "Место установки" }],
+        rows: [["М-2", "Муфта МТОК-Л6 (до 96 сварок)", "Оп. 1"]],
+      },
+      {
+        name: "Разварка М-2",
+        columns: [
+          "Муфта",
+          "Кабель 1",
+          "Модуль 1",
+          "Волокно 1",
+          "Кабель 2",
+          "Модуль 2",
+          "Волокно 2",
+          "Затухание",
+          "Кассета",
+          "Дата",
+        ].map((header) => ({ header })),
+        rows: [
+          ["М-2", `${trunk} → Узел связи №1`, 1, 2, `${trunk} → Оп. 2`, 2, 3, "0,05", 1, "12.03.2024"],
+          ["М-2", trunk, 1, 4, `${trunk} → Оп. 2`, 1, 4, "", "", ""], // сторона не указана
+          ["М-2", `${trunk} → Узел связи №1`, 1, 99, `${trunk} → Оп. 2`, 1, 5, "", "", ""], // нет волокна
+          ["М-2", `${trunk} → Узел связи №1`, 1, 2, `${trunk} → Оп. 2`, 1, 6, "", "", ""], // уже сварено
+          ["Муфта М-1", `${trunk}`, "", 3, "Сплиттер 1:8", "", "выход 2", "", "", ""], // выход сплиттера занят
+          ["М-9", `${trunk}`, "", 3, `${trunk}`, "", 4, "", "", ""], // нет корпуса
+        ],
+      },
+    ]);
+    const p = (await parse(t, book, "разварка.xlsx")).body;
+    expect(p.sheets.map((s) => s.target)).toEqual(["equipment", "connections"]);
+    expect(p.sheets[1]!.mapping).toMatchObject({
+      container: 0,
+      aCable: 1,
+      aModule: 2,
+      aFiber: 3,
+      bCable: 4,
+      bModule: 5,
+      bFiber: 6,
+      loss: 7,
+      tray: 8,
+      date: 9,
+    });
+
+    const before = await counts(t);
+    const r = await send(t, "apply", plan(p));
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.sheets.map((s) => [s.created, s.errors])).toEqual([
+      [1, 0],
+      [1, 5],
+    ]);
+    expect(r.body.rows.map((x) => `${x.row} ${x.message}`)).toEqual([
+      `3 Кабель «${trunk}» заведён в «М-2» с двух сторон — укажите сторону: «${trunk} → место»`,
+      `4 В кабеле «${trunk}» нет волокна 99 в модуле 1`,
+      `5 «${trunk} · мод. 1 · вол. 2» уже соединено с другой точкой`,
+      "6 «Сплиттер 1:8 · выход 2» уже соединено с другой точкой",
+      "7 Корпус «М-9» не найден",
+    ]);
+
+    const conns = await withTenant(db.db, { tenantId: t }, (tx) =>
+      tx.execute<{ kind: string; n: number }>(sql`
+        SELECT cn.kind, count(*)::int AS n FROM connections cn JOIN equipment e ON e.id = cn.equipment_id
+        WHERE e.name = 'М-2' GROUP BY cn.kind ORDER BY cn.kind`),
+    );
+    // 32 волокна шли транзитом, два разрезаны и сварены между собой.
+    expect(conns).toEqual([
+      { kind: "fusion", n: 1 },
+      { kind: "through", n: 30 },
+    ]);
+    const [splice] = await withTenant(db.db, { tenantId: t }, (tx) =>
+      tx.execute(sql`
+        SELECT fa.number AS a, fb.number AS b, cn.loss_db::float AS loss, cn.tray_no AS tray,
+               to_char(cn.performed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date
+        FROM connections cn
+        JOIN terminals ta ON ta.id = cn.a_terminal_id JOIN fibers fa ON fa.id = ta.fiber_id
+        JOIN terminals tb ON tb.id = cn.b_terminal_id JOIN fibers fb ON fb.id = tb.fiber_id
+        WHERE cn.kind = 'fusion' AND cn.equipment_id = (SELECT id FROM equipment WHERE name = 'М-2')`),
+    );
+    expect(splice).toEqual({ a: 2, b: 11, loss: 0.05, tray: 1, date: "2024-03-12" });
+
+    // Выгрузка с транзитом в муфте переносится к другому оператору без потерь: стороны подписаны.
+    const sheet = await connectionSheet(t);
+    expect(sheet.find((row) => row[1] === "М-2 (Муфта)")?.slice(3, 5)).toEqual([
+      `${trunk} → Узел связи №1 · мод. 1 · вол. 2 (Зелёный)`,
+      `${trunk} → Оп. 2 · мод. 2 · вол. 11 (Синий)`,
+    ]);
+    const u = await newTenant(db.db);
+    const copy = await send(u, "apply", plan((await parse(u, await exportXlsx(t), "x.xlsx")).body));
+    expect(copy.body.rows.filter((x) => x.status === "error")).toEqual([]);
+    expect(await connectionSheet(u)).toEqual(sheet);
+    expect(await counts(u)).toEqual(await counts(t));
+
+    // Отмена возвращает кабель целым: один пролёт, транзита нет.
+    const undo = await api.inject({
+      method: "POST",
+      url: `/api/v1/operations/${r.body.operationId}/undo`,
+      headers: { "x-tenant-id": t },
+    });
+    expect(undo.statusCode, undo.body).toBe(200);
+    expect(await counts(t)).toEqual(before);
   });
 });
 

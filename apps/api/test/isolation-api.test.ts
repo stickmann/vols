@@ -296,13 +296,14 @@ const checks: Record<string, Check | string> = {
     expect((r.body as { rows: { message: string }[] }).rows.map((x) => x.message)).toEqual([
       "Нет координат",
       expect.stringMatching(/^Начало «[0-9a-f-]{36}» не найдено$/),
+      expect.stringMatching(/^Корпус «[0-9a-f-]{36}» не найден$/),
     ]);
   },
   "POST /api/v1/import/table/apply": async () => {
     const r = await asB("POST", "/import/table/apply", foreignTable());
     expect(r.status, r.text).toBe(201);
     expect((r.body as { sheets: { created: number; updated: number }[] }).sheets.map((x) => x.created + x.updated)).toEqual([
-      0, 0,
+      0, 0, 0,
     ]);
   },
 
@@ -518,6 +519,12 @@ function foreignTable() {
         target: "cables",
         mapping: { type: 0, from: 1, to: 2 },
         rows: [["ОКСН 1×8", a.sites.pop.id, a.sites.p1.id]],
+      },
+      {
+        name: "Соединения",
+        target: "connections",
+        mapping: { container: 0, a: 1, b: 2 },
+        rows: [[a.equipment.closure, "Магистраль УС1–М1 · мод. 1 · вол. 2", "Сплиттер 1:8 · выход 1"]],
       },
     ],
   };

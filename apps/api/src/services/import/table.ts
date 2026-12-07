@@ -1,9 +1,9 @@
 import {
+  missingFields,
   normalizeHeader,
   suggestMapping,
   routeKinds,
   siteKinds,
-  TABLE_FIELDS,
   tableTargets,
   type LngLat,
   type ObjectStatus,
@@ -22,10 +22,11 @@ import { HttpError } from "../../errors.js";
 import * as net from "../network.js";
 import { withOperation } from "../operations.js";
 import { guessRouteKind, guessSiteKind } from "./parse.js";
+import { connectionRow } from "./table-connections.js";
 import { readTable, type RawSheet } from "./table-read.js";
 
 /*
- * Импорт таблиц: листы Excel или CSV → места, трассы, оборудование, кабели.
+ * Импорт таблиц: листы Excel или CSV → места, трассы, оборудование, кабели, соединения.
  * Ссылки на места и оборудование — по id или по названию (места — ещё по адресу).
  * Строка с id существующего объекта обновляет его. Каждая строка — в своей точке сохранения:
  * ошибка в одной строке не мешает остальным, а в отчёте видно, что с ней не так.
@@ -35,24 +36,19 @@ import { readTable, type RawSheet } from "./table-read.js";
 // ---------------------------------------------------------------- распознавание листов
 
 const SHEET_NAME_TARGET: [RegExp, TableTarget][] = [
+  [/соединен|сварк|развар|splice|connection/i, "connections"],
   [/мест|опор|колод|точк|site/i, "sites"],
   [/трасс|пролет|пролёт|route/i, "routes"],
   [/оборуд|муфт|equipment/i, "equipment"],
   [/кабел|журнал|cable/i, "cables"],
 ];
 
-/** Листы, которые импорт пока не умеет разбирать (разварка), — не угадываем им цель по колонкам. */
-const UNSUPPORTED_SHEET = /соединен|сварк|развар|splice|connection/i;
-
 export function suggestTarget(name: string, headers: string[]): { target: TableTarget | null; mapping: Record<string, number> } {
-  if (UNSUPPORTED_SHEET.test(name)) return { target: null, mapping: {} };
   const byName = SHEET_NAME_TARGET.find(([re]) => re.test(name))?.[1];
   let best: { target: TableTarget; score: number; mapping: Record<string, number> } | null = null;
   for (const target of tableTargets) {
     const mapping = suggestMapping(target, headers);
-    const required = TABLE_FIELDS[target].filter((f) => f.required).every((f) => f.key in mapping);
-    const hasCoords = target !== "sites" || ("lat" in mapping && "lng" in mapping) || "coords" in mapping;
-    if (!required || !hasCoords) continue;
+    if (missingFields(target, mapping).length) continue;
     const score = Object.keys(mapping).length + (target === byName ? 3 : 0);
     if (!best || score > best.score) best = { target, score, mapping };
   }
@@ -162,15 +158,16 @@ interface SiteInfo extends Record<string, unknown> {
   address: string | null;
   pos: LngLat;
 }
-interface EqInfo extends Record<string, unknown> {
+export interface EqInfo extends Record<string, unknown> {
   id: string;
+  parentId: string | null;
   name: string | null;
   siteId: string;
   modelId: string;
   kind: string;
 }
 
-class Refs {
+export class Refs {
   sites = new Map<string, SiteInfo>();
   siteByName = new Map<string, SiteInfo[]>();
   siteByAddress = new Map<string, SiteInfo[]>();
@@ -186,7 +183,7 @@ class Refs {
     ))
       this.addSite({ id: s.id, name: s.name, address: s.address, pos: [s.lng, s.lat] });
     for (const e of await tx.execute<EqInfo>(
-      sql`SELECT id, name, site_id AS "siteId", model_id AS "modelId", kind FROM equipment`,
+      sql`SELECT id, parent_id AS "parentId", name, site_id AS "siteId", model_id AS "modelId", kind FROM equipment`,
     ))
       this.equipment.set(e.id, e);
     this.models = await tx.execute<{ id: string; kind: string; name: string }>(
@@ -247,6 +244,10 @@ class Refs {
     throw new HttpError(422, `Модели «${v.trim()}» нет в справочнике оборудования`);
   }
 
+  modelName(id: string) {
+    return this.models.find((m) => m.id === id)?.name ?? "";
+  }
+
   cableType(v: string) {
     const loose = (s: string) => key(s).replace(/[\s()]/g, "");
     const t = this.types.find((x) => key(x.name) === key(v)) ?? this.types.find((x) => loose(x.name) === loose(v));
@@ -273,8 +274,8 @@ const EQ_KINDS: Record<string, string> = {
 
 // ---------------------------------------------------------------- строки
 
-type Outcome = { status: "create" } | { status: "update" | "skip"; message: string };
-type Row = (field: string) => string | undefined;
+export type Outcome = { status: "create" } | { status: "update" | "skip"; message: string };
+export type Row = (field: string) => string | undefined;
 
 async function siteRow(
   tx: Tx,
@@ -378,7 +379,14 @@ async function equipmentRow(tx: Tx, tenantId: string, refs: Refs, get: Row, def:
     notes: text(get("notes"), 2000),
   });
   if (serial) await tx.execute(sql`UPDATE equipment SET serial = ${serial} WHERE id = ${newId}`);
-  refs.equipment.set(newId, { id: newId, name, siteId: site.id, modelId: model.id, kind: model.kind });
+  refs.equipment.set(newId, {
+    id: newId,
+    parentId: parent?.id ?? null,
+    name,
+    siteId: site.id,
+    modelId: model.id,
+    kind: model.kind,
+  });
   return { status: "create" };
 }
 
@@ -423,7 +431,7 @@ async function cableRow(tx: Tx, tenantId: string, refs: Refs, get: Row, def: Obj
 
 class DryRun extends Error {}
 
-const ORDER: Record<TableTarget, number> = { sites: 0, routes: 1, equipment: 2, cables: 3 };
+const ORDER: Record<TableTarget, number> = { sites: 0, routes: 1, equipment: 2, cables: 3, connections: 4 };
 
 export async function applyTable(tx: Tx, tenantId: string, v: TableApply, dryRun: boolean): Promise<TableReport> {
   const report: TableReport = { sheets: [], rows: [], bbox: null };
@@ -465,6 +473,8 @@ export async function applyTable(tx: Tx, tenantId: string, v: TableApply, dryRun
                 return equipmentRow(sp, tenantId, refs, get, v.status);
               case "cables":
                 return cableRow(sp, tenantId, refs, get, v.status);
+              case "connections":
+                return connectionRow(sp, tenantId, refs, get, extend);
             }
           });
           if (out.status === "create") stat.created++;
@@ -507,7 +517,10 @@ function errorText(e: unknown): string {
   if (e instanceof HttpError) return e.message;
   const pg = e as { code?: string; message?: string; cause?: { code?: string; message?: string } };
   const code = pg.code ?? pg.cause?.code;
-  if (code === "P0001") return pg.cause?.message ?? pg.message ?? "Ошибка данных";
+  // Сообщения наших триггеров — по-русски и понятны сами по себе.
+  const msg = pg.cause?.message ?? pg.message ?? "";
+  if (/[а-яё]/i.test(msg) && !msg.startsWith("Failed query")) return msg;
+  if (code === "P0001") return msg || "Ошибка данных";
   if (code === "23505") return "Такой объект уже есть";
   if (code === "23503") return "Ссылка на несуществующий объект";
   if (code === "23514") return "Значение не прошло проверку базы";

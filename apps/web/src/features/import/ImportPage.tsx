@@ -182,7 +182,8 @@ export function ImportPage() {
             {file ? "Выбрать другой файл" : "Выбрать файл"}
           </Button>
           <p className="mt-3 text-xs text-slate-400">
-            KML, KMZ, GeoJSON — места и трассы на карте; Excel (.xlsx) или CSV — места, трассы, оборудование и кабели. До 50 МБ.
+            KML, KMZ, GeoJSON — места и трассы на карте; Excel (.xlsx) или CSV — места, трассы, оборудование, кабели и соединения.
+            До 50 МБ.
           </p>
         </section>
       )}

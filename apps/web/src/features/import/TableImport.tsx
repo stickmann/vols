@@ -1,5 +1,6 @@
 import {
   TABLE_FIELDS,
+  missingFields,
   TABLE_TARGET_LABELS,
   suggestMapping,
   tableTargets,
@@ -25,7 +26,7 @@ interface SheetState {
 const NONE = -1;
 
 /**
- * Импорт таблицы (Excel, CSV): для каждого листа — что это (места, трассы, оборудование, кабели)
+ * Импорт таблицы (Excel, CSV): для каждого листа — что это (места, трассы, оборудование, кабели, соединения)
  * и какая колонка какому полю соответствует. «Проверить» прогоняет всё без записи и показывает
  * по строкам, что будет создано, обновлено, пропущено или почему не получится.
  */
@@ -86,10 +87,7 @@ export function TableImport({ file, onReset }: { file: File; onReset: () => void
     data?.sheets.forEach((s, i) => {
       const st = sheets[i];
       if (!st?.target) return;
-      const fields = TABLE_FIELDS[st.target];
-      const need = fields.filter((f) => f.required && !(f.key in st.mapping)).map((f) => f.label);
-      if (st.target === "sites" && !("coords" in st.mapping) && !("lat" in st.mapping && "lng" in st.mapping))
-        need.push("координаты");
+      const need = missingFields(st.target, st.mapping);
       if (need.length) out.push(`«${s.name}»: ${need.join(", ")}`);
     });
     return out;
@@ -263,7 +261,8 @@ export function TableImport({ file, onReset }: { file: File; onReset: () => void
         </label>
         <p className="max-w-md text-xs text-slate-500">
           Места, трассы и оборудование в строках ищутся по id или названию (места — ещё по адресу). Строка с id существующего
-          объекта обновляет его. Кабель прокладывается по трассам между началом и концом.
+          объекта обновляет его. Кабель прокладывается по трассам между началом и концом. Соединения ищут волокна в кабелях,
+          заведённых в корпус; незаведённый кабель заводится сам, транзитные волокна под сварку разрезаются.
         </p>
       </section>
 
