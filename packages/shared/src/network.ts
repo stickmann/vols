@@ -73,3 +73,29 @@ export const cablePatchSchema = z
   .partial();
 
 export const pathRequestSchema = z.object({ fromSiteId: z.uuid(), toSiteId: z.uuid() });
+
+// ---------------------------------------------------------------- поиск
+
+export const searchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(200),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+/** Найденный объект: место, оборудование в месте или кабель. */
+export interface SearchHit {
+  type: "site" | "equipment" | "cable";
+  id: string;
+  /** Вид места или оборудования. */
+  kind: string | null;
+  name: string | null;
+  /** Адрес места, модель оборудования или тип кабеля. */
+  detail: string | null;
+  /** Для оборудования — название или адрес места, где оно стоит. */
+  siteName: string | null;
+  /** Место, которое открыть на карте (у места — оно само). */
+  siteId: string | null;
+  /** Точка на карте для места и оборудования. */
+  at: LngLat | null;
+  /** Границы кабеля [запад, юг, восток, север]; null, если кабель не проложен по трассам. */
+  bbox: [number, number, number, number] | null;
+}

@@ -7,6 +7,7 @@ import { catalogRoutes } from "./routes/catalog.js";
 import { networkRoutes } from "./routes/network.js";
 import { splicingRoutes } from "./routes/splicing.js";
 import { traceRoutes } from "./routes/trace.js";
+import { searchRoutes } from "./routes/search.js";
 import { documentRoutes } from "./routes/documents.js";
 import { authRoutes, readSessionCookie } from "./routes/auth.js";
 import { userRoutes } from "./routes/users.js";
@@ -130,6 +131,7 @@ export function buildApp(opts: AppOptions) {
   app.register(networkRoutes, { prefix: "/api/v1" });
   app.register(splicingRoutes, { prefix: "/api/v1" });
   app.register(traceRoutes, { prefix: "/api/v1" });
+  app.register(searchRoutes, { prefix: "/api/v1" });
   app.register(documentRoutes, { prefix: "/api/v1" });
   return app;
 }

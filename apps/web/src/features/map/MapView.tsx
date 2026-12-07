@@ -52,7 +52,8 @@ export interface MapViewProps {
   /** Красная метка (например, место по рефлектометру). */
   marker: LngLat | null;
   /** Переместить карту к точке; меняйте объект, чтобы повторить. */
-  focus: { at: LngLat } | null;
+  /** Показать точку или область [запад, юг, восток, север]. */
+  focus: { at: LngLat } | { bounds: [number, number, number, number] } | null;
   onClick: (hit: MapHit) => void;
   onHover: (hit: MapHit | null) => void;
   onSiteDragEnd: (siteId: string, to: LngLat) => void;
@@ -379,7 +380,13 @@ export function MapView(props: MapViewProps) {
   useEffect(() => whenReady((map) => setData(map, "draft", props.draft)), [props.draft]);
   useEffect(() => whenReady((map) => setData(map, "marker", markerFc(props.marker))), [props.marker]);
   useEffect(() => {
-    if (props.focus) mapRef.current?.flyTo({ center: props.focus.at, zoom: Math.max(mapRef.current.getZoom(), 17) });
+    const map = mapRef.current;
+    const f = props.focus;
+    if (!map || !f) return;
+    // Панель свойств могла открыться в этом же кадре — сначала подогнать карту под новый размер.
+    map.resize();
+    if ("at" in f) map.flyTo({ center: f.at, zoom: Math.max(map.getZoom(), 17) });
+    else map.fitBounds(f.bounds, { padding: 80, maxZoom: 18 });
   }, [props.focus]);
   useEffect(
     () => whenReady((map) => map.setFilter("sites-selected", ["==", ["get", "id"], props.selectedSiteId ?? ""])),

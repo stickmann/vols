@@ -1,5 +1,5 @@
 import { useCan } from "../auth/api.js";
-import type { LngLat } from "@vols/shared";
+import type { LngLat, SearchHit } from "@vols/shared";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useSearchParams } from "react-router";
@@ -7,10 +7,11 @@ import { useCableTypes } from "../../api/catalog.js";
 import { Alert, cx } from "../../components/ui/index.js";
 import { findPath, useCreateRoute, useCreateSite, useNetwork, useUpdateSite } from "./api.js";
 import { LayCableDialog } from "./LayCableDialog.js";
-import { MapView, type LayerVisibility, type MapHit } from "./MapView.js";
+import { MapView, type LayerVisibility, type MapHit, type MapViewProps } from "./MapView.js";
 import { CablePanel, RoutePanel, SitePanel } from "./panels/Panels.js";
 import { TracePanel, type TraceView } from "./panels/TracePanel.js";
 import { basemaps, ROUTE_KIND_LABELS, SITE_KIND_LABELS } from "./style.js";
+import { SearchBox } from "./SearchBox.js";
 import { initialMode, modeHint, Toolbar } from "./Toolbar.js";
 import type { Mode, Network, Selection } from "./types.js";
 
@@ -59,7 +60,7 @@ export function MapPage() {
     return trace ? { type: "trace", id: trace } : site ? { type: "site", id: site } : null;
   });
   const [traceView, setTraceView] = useState<TraceView | null>(null);
-  const [focus, setFocus] = useState<{ at: LngLat } | null>(null);
+  const [focus, setFocus] = useState<MapViewProps["focus"]>(null);
   const [chooser, setChooser] = useState<{
     x: number;
     y: number;
@@ -366,6 +367,20 @@ export function MapPage() {
           : "pointer";
 
   const closePanel = () => setSelection(null);
+
+  // Найденный объект: открыть его панель и показать на карте.
+  const onSearchPick = (h: SearchHit) => {
+    setChooser(null);
+    if (modeRef.current.kind !== "select") setMode({ kind: "select" });
+    if (h.type === "cable") {
+      setSelection({ type: "cable", id: h.id });
+      if (h.bbox) setFocus({ bounds: h.bbox });
+      else flash("Кабель не проложен по трассам — на карте его нет");
+      return;
+    }
+    if (h.siteId) setSelection({ type: "site", id: h.siteId });
+    if (h.at) setFocus({ at: h.at });
+  };
   const typeName = cableTypes.data?.find((t) => mode.kind === "layCable" && t.id === mode.cableTypeId)?.name ?? "";
   const empty = net.data && net.data.sites.features.length === 0;
 
@@ -389,11 +404,10 @@ export function MapPage() {
         />
 
         <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-3">
-          {canEdit ? (
-            <Toolbar mode={mode} setMode={setMode} layLengthM={layLength} onFinishCable={() => setLayDialog(true)} />
-          ) : (
-            <div />
-          )}
+          <div className="flex min-w-0 flex-col items-start gap-2">
+            <SearchBox onPick={onSearchPick} />
+            {canEdit && <Toolbar mode={mode} setMode={setMode} layLengthM={layLength} onFinishCable={() => setLayDialog(true)} />}
+          </div>
           <LayersControl
             layers={layers}
             setLayers={setLayers}

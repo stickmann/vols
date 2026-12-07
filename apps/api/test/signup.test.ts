@@ -5,7 +5,7 @@ import { appDb, newTenant, ownerDb } from "./helpers.js";
 
 const db = appDb();
 const owner = ownerDb();
-const open = buildApp({ db: db.db, devTenantHeader: false, signup: true, termsUrl: "https://example.ru/terms", mail: false });
+const open = buildApp({ db: db.db, devTenantHeader: false, signup: true, termsUrl: "https://example.ru/terms" });
 const closed = buildApp({ db: db.db, devTenantHeader: false });
 afterAll(async () => {
   await open.close();
