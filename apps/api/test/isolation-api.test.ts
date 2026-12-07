@@ -1,3 +1,4 @@
+import { inflateRawSync } from "node:zlib";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
@@ -239,6 +240,28 @@ const checks: Record<string, Check | string> = {
     expect(rows.length).toBeGreaterThan(0);
   },
 
+  // --- экспорт: в выгрузке оператора Б нет ни одного объекта оператора А
+  "GET /api/v1/export/network.geojson": async () => {
+    const r = await asB("GET", "/export/network.geojson");
+    expectOk(r);
+    expectNoForeignIds(r.text);
+    expect(r.text).toContain(b.sites.pop.id);
+  },
+  "GET /api/v1/export/network.kml": async () => {
+    const r = await asB("GET", "/export/network.kml");
+    expectOk(r);
+    expectNoForeignIds(r.text);
+    expect(r.text).not.toContain("Удалённая опора А");
+  },
+  "GET /api/v1/export/network.xlsx": async () => {
+    // Книга сжата; проверяем по идентификаторам внутри распакованных листов.
+    const res = await api.inject({ method: "GET", url: "/api/v1/export/network.xlsx", headers: { "x-tenant-id": B } });
+    expect(res.statusCode).toBe(200);
+    const text = unzipText(res.rawPayload);
+    expectNoForeignIds(text);
+    expect(text).toContain(b.sites.pop.id);
+  },
+
   // --- корзина
   "GET /api/v1/operations": async () => expectNoForeignIds((await asB("GET", "/operations")).text),
   "POST /api/v1/operations/:id/undo": async () => expectNotFound(await asB("POST", `/operations/${a.operation}/undo`)),
@@ -425,3 +448,17 @@ describe("изоляция операторов в API", () => {
     expectOk(await call(A, "POST", `/operations/${a.operation}/undo`));
   });
 });
+
+/** Весь текст из ZIP (листы книги Excel). */
+function unzipText(buf: Buffer): string {
+  let p = 0;
+  let out = "";
+  while (buf.readUInt32LE(p) === 0x04034b50) {
+    const size = buf.readUInt32LE(p + 18);
+    const start = p + 30 + buf.readUInt16LE(p + 26) + buf.readUInt16LE(p + 28);
+    const raw = buf.subarray(start, start + size);
+    out += (buf.readUInt16LE(p + 8) === 8 ? inflateRawSync(raw) : raw).toString("utf8");
+    p = start + size;
+  }
+  return out;
+}
