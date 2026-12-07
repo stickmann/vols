@@ -12,23 +12,15 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { api, ApiError, UNAUTHORIZED_EVENT } from "../../api/client.js";
+import { api } from "../../api/client.js";
 import { Alert, Button, cx, Select } from "../../components/ui/index.js";
 import { ROUTE_KIND_LABELS, SITE_KIND_LABELS, STATUS_LABELS } from "../map/style.js";
 import { groupColor, PreviewMap } from "./PreviewMap.js";
+import { TableImport } from "./TableImport.js";
+import { uploadFile } from "./upload.js";
 
-/** Файл уходит на сервер как есть: разбор KML/KMZ/GeoJSON — там же, где и применение. */
-async function parseFile(file: File): Promise<ImportParseResult> {
-  const res = await fetch(`/api/v1/import/parse?filename=${encodeURIComponent(file.name)}`, {
-    method: "POST",
-    headers: { "x-requested-with": "vols", "content-type": "application/octet-stream" },
-    body: file,
-  });
-  if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-  const body = (await res.json().catch(() => null)) as { error?: string } | null;
-  if (!res.ok) throw new ApiError(res.status, body?.error ?? `Ошибка сервера (${res.status})`, body);
-  return body as unknown as ImportParseResult;
-}
+const parseFile = (file: File) => uploadFile<ImportParseResult>("/import/parse", file);
+const isTable = (f: File) => /\.(xlsx|csv|txt|xls)$/i.test(f.name);
 
 const SKIP = "";
 const plural = (n: number, one: string, few: string, many: string) => {
@@ -67,6 +59,7 @@ export function ImportPage() {
     if (!f) return;
     reset();
     setFile(f);
+    if (isTable(f)) return;
     setBusy("parse");
     try {
       const d = await parseFile(f);
@@ -177,7 +170,7 @@ export function ImportPage() {
           <input
             ref={input}
             type="file"
-            accept=".kml,.kmz,.geojson,.json"
+            accept=".kml,.kmz,.geojson,.json,.xlsx,.csv"
             className="hidden"
             onChange={(e) => void choose(e.target.files?.[0])}
             aria-label="Файл для импорта"
@@ -188,11 +181,15 @@ export function ImportPage() {
           <Button variant={file ? "secondary" : "primary"} onClick={() => input.current?.click()} disabled={busy !== null}>
             {file ? "Выбрать другой файл" : "Выбрать файл"}
           </Button>
-          <p className="mt-3 text-xs text-slate-400">KML, KMZ или GeoJSON, до 50 МБ</p>
+          <p className="mt-3 text-xs text-slate-400">
+            KML, KMZ, GeoJSON — места и трассы на карте; Excel (.xlsx) или CSV — места, трассы, оборудование и кабели. До 50 МБ.
+          </p>
         </section>
       )}
 
       {error && <Alert>{error}</Alert>}
+
+      {file && isTable(file) && <TableImport key={`${file.name}:${file.lastModified}`} file={file} onReset={reset} />}
 
       {data && !result && (
         <>

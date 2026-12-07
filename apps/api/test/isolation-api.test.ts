@@ -287,6 +287,25 @@ const checks: Record<string, Check | string> = {
     expectNoForeignIds(r.text);
   },
 
+  // --- импорт таблиц: id и названия объектов А не находятся, обновить чужое по id нельзя
+  "POST /api/v1/import/table/parse": "разбор файла без обращения к базе",
+  "POST /api/v1/import/table/check": async () => {
+    const r = await asB("POST", "/import/table/check", foreignTable());
+    expectOk(r);
+    expectNoForeignIds(JSON.stringify((r.body as { sheets: unknown }).sheets));
+    expect((r.body as { rows: { message: string }[] }).rows.map((x) => x.message)).toEqual([
+      "Нет координат",
+      expect.stringMatching(/^Начало «[0-9a-f-]{36}» не найдено$/),
+    ]);
+  },
+  "POST /api/v1/import/table/apply": async () => {
+    const r = await asB("POST", "/import/table/apply", foreignTable());
+    expect(r.status, r.text).toBe(201);
+    expect((r.body as { sheets: { created: number; updated: number }[] }).sheets.map((x) => x.created + x.updated)).toEqual([
+      0, 0,
+    ]);
+  },
+
   // --- корзина
   "GET /api/v1/operations": async () => expectNoForeignIds((await asB("GET", "/operations")).text),
   "POST /api/v1/operations/:id/undo": async () => expectNotFound(await asB("POST", `/operations/${a.operation}/undo`)),
@@ -486,4 +505,20 @@ function unzipText(buf: Buffer): string {
     p = start + size;
   }
   return out;
+}
+
+/** Таблица от имени Б со ссылками на объекты А: «обновить» место А по id и кабель от места А. */
+function foreignTable() {
+  return {
+    source: "чужие id",
+    sheets: [
+      { name: "Места", target: "sites", mapping: { id: 0, name: 1 }, rows: [[a.sites.p1.id, "Взлом"]] },
+      {
+        name: "Кабели",
+        target: "cables",
+        mapping: { type: 0, from: 1, to: 2 },
+        rows: [["ОКСН 1×8", a.sites.pop.id, a.sites.p1.id]],
+      },
+    ],
+  };
 }
