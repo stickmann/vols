@@ -4,6 +4,8 @@ const schema = z.object({
   DATABASE_URL: z.string().default("postgres://vols_app:vols_app@localhost:5432/vols"),
   MIGRATION_DATABASE_URL: z.string().default("postgres://vols:vols@localhost:5432/vols"),
   API_PORT: z.coerce.number().int().default(3000),
+  /** Сколько миллисекунд процесс ждёт после остановки по SIGTERM (обновление без простоя, см. server.ts). */
+  SHUTDOWN_LINGER_MS: z.coerce.number().int().min(0).max(30000).default(3000),
   API_HOST: z.string().default("0.0.0.0"),
   /**
    * Оператор из заголовка X-Tenant-Id без входа в систему. По умолчанию включено

@@ -6,3 +6,4 @@ dist/
 coverage/
 .env.prod
 backups/
+.vols/

@@ -70,8 +70,11 @@ services:
     volumes:
       - caddy-data:/data
       - caddy-config:/config
+      # Файлы веба: обновление подменяет их без перезапуска Caddy (infra/caddy/vols-web-sync.sh).
+      - web-static:/srv
 
 volumes:
   db-data:
   caddy-data:
   caddy-config:
+  web-static:

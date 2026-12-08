@@ -177,7 +177,19 @@ docker image prune -f
 
 ## Восстановление из копии
 
-Копия восстанавливается в пустую базу: текущие данные будут заменены.
+Копия восстанавливается в пустую базу: текущие данные будут заменены. Сначала убедитесь, что копия разворачивается: `./deploy/backup-check.sh backups/ФАЙЛ.sql.gz` (рабочую базу не трогает).
+
+Копию из хранилища S3 сначала скачайте и расшифруйте (пароль — `BACKUP_PASSPHRASE` из `.env.prod`):
+
+```bash
+. deploy/release.sh && vols_rclone copyto "$(s3_path)vols-ГГГГММДД-ЧЧММ.sql.gz.enc" /backups/restore.sql.gz.enc
+```
+
+```bash
+. deploy/release.sh && backup_decrypt backups/restore.sql.gz.enc backups/restore.sql.gz
+```
+
+Дальше — как с обычной копией, `ФАЙЛ` = `restore`:
 
 ```bash
 dc stop api web

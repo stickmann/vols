@@ -168,16 +168,22 @@ ensure_public_url
 # Вход по паролю есть — режим выбора оператора заголовком (до появления входа) выключаем.
 set_env ALLOW_TENANT_HEADER "false"
 
-say "Сборка и запуск контейнеров (первый раз — несколько минут)"
-vols_compose up -d --build
+say "Сборка образов (первый раз — несколько минут)"
+vols_compose build
+vols_compose up -d --wait db
 
 say "Миграции базы данных"
-vols_compose run --rm api node dist/migrate.js
+vols_compose run --rm --no-deps api node dist/migrate.js
 
 say "Демо-данные (если ещё не созданы)"
-vols_compose run --rm api node dist/seed.js
+vols_compose run --rm --no-deps api node dist/seed.js
+
+say "Запуск"
+vols_compose up -d
 
 ensure_admin
+
+./deploy/setup-cron.sh
 
 ADDR=$(env_value SITE_ADDRESS)
 if [ -n "$EDGE" ]; then

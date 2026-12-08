@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Переход на другой релиз GitHub: резервная копия, новый код, пересборка, миграции. Данные сохраняются.
+# Переход на другой релиз GitHub без остановки сайта: резервная копия, новый код, сборка образов,
+# миграции, затем API и веб переключаются на новую версию, не прерывая работу. Данные сохраняются.
 #   ./deploy/update.sh            — на последний релиз
 #   ./deploy/update.sh v0.2.0     — на конкретный релиз (в том числе откат на прежний)
 #   ./deploy/update.sh main       — на текущий main (неопубликованный код, для проверки)
@@ -14,7 +15,7 @@ if [ -z "${VOLS_RELEASE_READY:-}" ]; then
 
   if vols_compose ps --status running --services 2>/dev/null | grep -qx db; then
     say "Резервная копия базы перед обновлением"
-    ./deploy/backup.sh
+    ./deploy/backup.sh --local
   fi
 
   TO=$(switch_release "${1:-}")
@@ -28,7 +29,7 @@ if [ -z "${VOLS_RELEASE_READY:-}" ]; then
   fi
   say "Переход на $TO"
   # Остальное выполняет скрипт из нового релиза.
-  VOLS_RELEASE_READY=1 exec ./deploy/update.sh
+  VOLS_RELEASE_READY=1 VOLS_PREV_RELEASE="$FROM" exec ./deploy/update.sh
 fi
 
 set_env VOLS_VERSION "$(app_version)"
@@ -37,13 +38,31 @@ ensure_public_url
 # оператора заголовком выключается до пересборки — иначе API на минуту был бы открыт без входа.
 set_env ALLOW_TENANT_HEADER "false"
 
-say "Сборка и перезапуск контейнеров"
-vols_compose up -d --build
+say "Сборка образов (сайт пока работает на прежней версии)"
+vols_compose build
 
+# База пересоздаётся, только если изменились её настройки или образ.
+vols_compose up -d --wait db
+
+# Миграции — до переключения: прежняя версия API в это время продолжает работать,
+# поэтому миграции совместимы с предыдущим релизом (см. README, «Миграции»).
 say "Миграции базы данных"
-vols_compose run --rm api node dist/migrate.js
+vols_compose run --rm --no-deps api node dist/migrate.js
+
+say "Переключение API на новую версию без остановки"
+if ! roll_api; then
+  warn "Обновление остановлено: сайт работает на прежней версии, но код на сервере уже новый."
+  [ -z "${VOLS_PREV_RELEASE:-}" ] || warn "Вернуть код к прежнему релизу: ./deploy/update.sh ${VOLS_PREV_RELEASE%@*}"
+  exit 1
+fi
+
+say "Обновление веба"
+roll_web
 
 ensure_admin
+
+# Расписание копий и мониторинга — у установок, где его ещё нет, и с новыми задачами.
+./deploy/setup-cron.sh
 
 # Старые образы после пересборки больше не нужны.
 docker image prune -f >/dev/null

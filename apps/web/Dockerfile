@@ -21,4 +21,7 @@ RUN pnpm --filter @vols/web build
 
 FROM caddy:2.10-alpine
 COPY infra/caddy/Caddyfile /etc/caddy/Caddyfile
-COPY --from=build /app/apps/web/dist /srv
+COPY --chmod=755 infra/caddy/vols-web-sync.sh /usr/local/bin/vols-web-sync
+# Сборка — в образе, раздаётся из тома /srv (см. vols-web-sync.sh).
+COPY --from=build /app/apps/web/dist /opt/vols-web
+CMD ["sh", "-c", "vols-web-sync && exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile"]

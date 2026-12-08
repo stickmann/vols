@@ -47,7 +47,6 @@ declare module "fastify" {
   }
 }
 
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function buildApp(opts: AppOptions) {
@@ -126,7 +125,21 @@ export function buildApp(opts: AppOptions) {
     return reply.code(500).send({ error: "Внутренняя ошибка" });
   });
 
-  app.get("/health", async () => ({ ok: true, version: process.env.VOLS_VERSION ?? "dev" }));
+  // Для мониторинга и проверки контейнера: процесс жив и база отвечает. Без подробностей — адрес открыт всем.
+  app.get("/health", async (_req, reply) => {
+    const version = process.env.VOLS_VERSION ?? "dev";
+    try {
+      await Promise.race([
+        opts.db.execute(sql`SELECT 1`),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3000).unref()),
+      ]);
+      return { ok: true, version, db: "ok" };
+    } catch (err) {
+      // warn, а не error: это состояние, о нём сообщает мониторинг; ошибки сервера — сбои запросов.
+      app.log.warn({ err }, "Проверка здоровья: база данных не отвечает");
+      return reply.code(503).send({ ok: false, version, db: "error" });
+    }
+  });
   app.register(authRoutes, { prefix: "/api/v1/auth", signup: opts.signup ?? false, termsUrl: opts.termsUrl });
   app.register(userRoutes, { prefix: "/api/v1" });
   app.register(catalogRoutes, { prefix: "/api/v1" });
