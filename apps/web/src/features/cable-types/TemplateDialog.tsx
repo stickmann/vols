@@ -14,31 +14,37 @@ export function TemplateDialog({
   open,
   onClose,
   schemes,
-  defaultSchemeId,
+  defaultModuleSchemeId,
+  defaultFiberSchemeId,
   onApply,
 }: {
   open: boolean;
   onClose: () => void;
   schemes: SchemeOption[];
-  defaultSchemeId: string;
+  defaultModuleSchemeId: string;
+  defaultFiberSchemeId: string;
   onApply: (v: { modulesCount: number; fibersPerModule: number; moduleColors: FiberColor[]; fiberColors: FiberColor[] }) => void;
 }) {
   const [modulesCount, setModules] = useState(4);
   const [fibersPerModule, setFibers] = useState(8);
-  const [moduleScheme, setModuleScheme] = useState(defaultSchemeId);
-  const [fiberScheme, setFiberScheme] = useState(defaultSchemeId);
+  const [moduleScheme, setModuleScheme] = useState(defaultModuleSchemeId);
+  const [fiberScheme, setFiberScheme] = useState(defaultFiberSchemeId);
 
   useEffect(() => {
     if (open) {
-      setModuleScheme((s) => s || defaultSchemeId);
-      setFiberScheme((s) => s || defaultSchemeId);
+      setModuleScheme((s) => s || defaultModuleSchemeId);
+      setFiberScheme((s) => s || defaultFiberSchemeId);
     }
-  }, [open, defaultSchemeId]);
+  }, [open, defaultModuleSchemeId, defaultFiberSchemeId]);
 
   const mc = schemes.find((s) => s.id === moduleScheme)?.colors ?? schemes[0]?.colors ?? [];
   const fc = schemes.find((s) => s.id === fiberScheme)?.colors ?? schemes[0]?.colors ?? [];
   const valid =
-    modulesCount >= 1 && modulesCount <= MAX_MODULES && fibersPerModule >= 1 && fibersPerModule <= MAX_FIBERS_PER_MODULE && mc.length > 0;
+    modulesCount >= 1 &&
+    modulesCount <= MAX_MODULES &&
+    fibersPerModule >= 1 &&
+    fibersPerModule <= MAX_FIBERS_PER_MODULE &&
+    mc.length > 0;
   const preview = valid ? modulesFromTemplate({ modulesCount, fibersPerModule, moduleColors: mc, fiberColors: fc }) : [];
 
   return (
@@ -64,13 +70,19 @@ export function TemplateDialog({
       }
     >
       <p className="mb-4 text-sm text-slate-600">
-        Шаблон создаёт одинаковые модули и раскрашивает их по схемам. Текущая конструкция будет заменена, после этого
-        любой модуль и волокно можно поправить вручную.
+        Шаблон создаёт одинаковые модули и раскрашивает их по схемам. Текущая конструкция будет заменена, после этого любой модуль
+        и волокно можно поправить вручную.
       </p>
       <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Модулей">
-            <Input type="number" min={1} max={MAX_MODULES} value={modulesCount} onChange={(e) => setModules(Number(e.target.value))} />
+            <Input
+              type="number"
+              min={1}
+              max={MAX_MODULES}
+              value={modulesCount}
+              onChange={(e) => setModules(Number(e.target.value))}
+            />
           </Field>
           <Field label="Волокон в модуле">
             <Input

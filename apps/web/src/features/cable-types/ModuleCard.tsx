@@ -82,16 +82,37 @@ export function ModuleCard(p: ModuleCardProps) {
               +
             </button>
           </div>
-          <Button size="sm" variant="ghost" onClick={() => p.onMove(-1)} disabled={p.locked || p.index === 0} aria-label="Модуль выше" title="Выше">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => p.onMove(-1)}
+            disabled={p.locked || p.index === 0}
+            aria-label="Модуль выше"
+            title="Выше"
+          >
             ↑
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => p.onMove(1)} disabled={p.locked || p.index === p.total - 1} aria-label="Модуль ниже" title="Ниже">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => p.onMove(1)}
+            disabled={p.locked || p.index === p.total - 1}
+            aria-label="Модуль ниже"
+            title="Ниже"
+          >
             ↓
           </Button>
           <Button size="sm" variant="ghost" onClick={p.onDuplicate} disabled={p.locked} title="Копировать модуль">
             ⧉
           </Button>
-          <Button size="sm" variant="ghost" onClick={p.onRemove} disabled={p.locked || p.total <= 1} aria-label="Удалить модуль" title="Удалить модуль">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={p.onRemove}
+            disabled={p.locked || p.total <= 1}
+            aria-label="Удалить модуль"
+            title="Удалить модуль"
+          >
             ✕
           </Button>
         </div>

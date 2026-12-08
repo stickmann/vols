@@ -43,12 +43,24 @@ describe("конструкция кабеля", () => {
     ]);
   });
 
-  it("пресет 4×8 даёт 32 волокна с цветами отечественной схемы", () => {
+  it("пресет 4×8: модули красный, зелёный, натуральные; волокна по TIA-598", () => {
     const modules = presetModules(CABLE_TYPE_PRESETS.find((p) => p.name === "ОКСН 4×8 (32)")!);
     expect(modules).toHaveLength(4);
     expect(totalFibers(modules)).toBe(32);
-    expect(modules[1]!.color.name).toBe("Зелёный");
-    expect(modules[0]!.fibers[2]!.name).toBe("Синий");
+    expect(modules.map((m) => m.color.name)).toEqual(["Красный", "Зелёный", "Натуральный", "Натуральный"]);
+    expect(modules[0]!.fibers.map((f) => f.name)).toEqual([
+      "Синий",
+      "Оранжевый",
+      "Зелёный",
+      "Коричневый",
+      "Серый",
+      "Белый",
+      "Красный",
+      "Чёрный",
+    ]);
+    expect(modules[3]!.fibers[0]!.name).toBe("Синий");
+    // Одномодульный — натуральный модуль.
+    expect(presetModules(CABLE_TYPE_PRESETS.find((p) => p.name === "ОКСН 1×8")!)[0]!.color.name).toBe("Натуральный");
   });
 
   it("валидация отклоняет кабель без волокон и неверный цвет", () => {

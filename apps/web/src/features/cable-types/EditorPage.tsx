@@ -41,7 +41,10 @@ export function CableTypeEditorPage() {
   }
 
   const schemeList = schemes.data ?? [];
-  const defaultScheme = schemeList.find((s) => s.name.startsWith("Отечественная")) ?? schemeList[0];
+  // Как у стартовых марок: модули «красный, зелёный, натуральные», волокна по TIA-598.
+  const ru = schemeList.find((s) => s.name.startsWith("Отечественная"));
+  const moduleScheme = schemeList.find((s) => s.name.startsWith("Модули: красный")) ?? ru ?? schemeList[0];
+  const fiberScheme = schemeList.find((s) => s.name.startsWith("TIA-598")) ?? ru ?? schemeList[0];
   const fallback = Object.values(STANDARD_COLORS);
 
   let initial: Draft;
@@ -49,7 +52,7 @@ export function CableTypeEditorPage() {
     initial = draftFromInput(source.data);
     if (copyFrom) initial.name = `${source.data.name} (копия)`;
   } else {
-    initial = newDraft(defaultScheme?.colors ?? fallback);
+    initial = newDraft(moduleScheme?.colors ?? fallback, fiberScheme?.colors ?? fallback);
   }
 
   return (
@@ -59,7 +62,8 @@ export function CableTypeEditorPage() {
       initial={initial}
       locked={!!id && !!source.data?.inUse}
       schemes={schemeList}
-      defaultSchemeId={defaultScheme?.id ?? ""}
+      defaultModuleSchemeId={moduleScheme?.id ?? ""}
+      defaultFiberSchemeId={fiberScheme?.id ?? ""}
     />
   );
 }
@@ -90,13 +94,15 @@ function Editor({
   initial,
   locked,
   schemes,
-  defaultSchemeId,
+  defaultModuleSchemeId,
+  defaultFiberSchemeId,
 }: {
   id?: string;
   initial: Draft;
   locked: boolean;
   schemes: ColorSchemeRow[];
-  defaultSchemeId: string;
+  defaultModuleSchemeId: string;
+  defaultFiberSchemeId: string;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -104,15 +110,13 @@ function Editor({
   const [draft, dispatch] = useReducer(reducer, initial);
   const [baseline, setBaseline] = useState(() => JSON.stringify(initial));
   const [selected, setSelected] = useState<number | null>(null);
-  const [moduleSchemeId, setModuleSchemeId] = useState(defaultSchemeId);
-  const [fiberSchemeId, setFiberSchemeId] = useState(defaultSchemeId);
+  const [moduleSchemeId, setModuleSchemeId] = useState(defaultModuleSchemeId);
+  const [fiberSchemeId, setFiberSchemeId] = useState(defaultFiberSchemeId);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [showTable, setShowTable] = useState(false);
   const [nameError, setNameError] = useState<string>();
   const [formErrors, setFormErrors] = useState<string[]>([]);
-  const [savedAt, setSavedAt] = useState<number | null>(() =>
-    (location.state as { savedAt?: number } | null)?.savedAt ?? null,
-  );
+  const [savedAt, setSavedAt] = useState<number | null>(() => (location.state as { savedAt?: number } | null)?.savedAt ?? null);
 
   const dirty = JSON.stringify(draft) !== baseline;
   const dirtyRef = useRef(dirty);
@@ -135,7 +139,9 @@ function Editor({
   }, [schemes, fallback]);
 
   // Защита от потери несохранённых правок.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirtyRef.current && currentLocation.pathname !== nextLocation.pathname);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => dirtyRef.current && currentLocation.pathname !== nextLocation.pathname,
+  );
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (dirtyRef.current) e.preventDefault();
@@ -211,8 +217,8 @@ function Editor({
       <div className="space-y-3">
         {locked && (
           <Alert tone="warning">
-            По этому типу уже проложены кабели. Состав модулей и число волокон менять нельзя — можно менять названия,
-            параметры и цвета. Для другой конструкции создайте копию типа.
+            По этому типу уже проложены кабели. Состав модулей и число волокон менять нельзя — можно менять названия, параметры и
+            цвета. Для другой конструкции создайте копию типа.
           </Alert>
         )}
         {formErrors.length > 0 && (
@@ -247,7 +253,9 @@ function Editor({
               <Field label="Назначение">
                 <Select
                   value={draft.construction}
-                  onChange={(e) => dispatch({ type: "field", key: "construction", value: e.target.value as Draft["construction"] })}
+                  onChange={(e) =>
+                    dispatch({ type: "field", key: "construction", value: e.target.value as Draft["construction"] })
+                  }
                 >
                   {Object.entries(CONSTRUCTION_LABELS).map(([k, v]) => (
                     <option key={k} value={k}>
@@ -321,7 +329,14 @@ function Editor({
             </div>
 
             <div className="mb-3 grid gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
-              <Field label="Цвета новых модулей" hint={<SchemeHint onApply={() => dispatch({ type: "recolorModules", moduleColors })}>Перекрасить все модули</SchemeHint>}>
+              <Field
+                label="Цвета новых модулей"
+                hint={
+                  <SchemeHint onApply={() => dispatch({ type: "recolorModules", moduleColors })}>
+                    Перекрасить все модули
+                  </SchemeHint>
+                }
+              >
                 <SchemeSelect schemes={schemes} value={moduleSchemeId} onChange={setModuleSchemeId} />
               </Field>
               <Field label="Цвета новых волокон" hint="«По схеме» в модуле перекрашивает его волокна">
@@ -377,7 +392,13 @@ function Editor({
               </div>
             </dl>
             <div>
-              <Button size="sm" variant="ghost" className="w-full" onClick={() => setShowTable((s) => !s)} aria-expanded={showTable}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="w-full"
+                onClick={() => setShowTable((s) => !s)}
+                aria-expanded={showTable}
+              >
                 {showTable ? "Скрыть таблицу волокон" : "Таблица волокон"}
               </Button>
               {showTable && (
@@ -394,7 +415,8 @@ function Editor({
         open={templateOpen}
         onClose={() => setTemplateOpen(false)}
         schemes={schemes}
-        defaultSchemeId={moduleSchemeId}
+        defaultModuleSchemeId={moduleSchemeId}
+        defaultFiberSchemeId={fiberSchemeId}
         onApply={(v) => {
           dispatch({ type: "template", ...v });
           setSelected(null);
@@ -429,7 +451,15 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-function SchemeSelect({ schemes, value, onChange }: { schemes: ColorSchemeRow[]; value: string; onChange: (id: string) => void }) {
+function SchemeSelect({
+  schemes,
+  value,
+  onChange,
+}: {
+  schemes: ColorSchemeRow[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
   return (
     <Select value={value} onChange={(e) => onChange(e.target.value)}>
       {schemes.length === 0 && <option value="">Стандартная палитра</option>}

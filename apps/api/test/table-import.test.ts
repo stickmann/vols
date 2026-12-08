@@ -419,8 +419,8 @@ describe("Excel: журнал разварки", () => {
     // Выгрузка с транзитом в муфте переносится к другому оператору без потерь: стороны подписаны.
     const sheet = await connectionSheet(t);
     expect(sheet.find((row) => row[1] === "М-2 (Муфта)")?.slice(3, 5)).toEqual([
-      `${trunk} → Узел связи №1 · мод. 1 · вол. 2 (Зелёный)`,
-      `${trunk} → Оп. 2 · мод. 2 · вол. 11 (Синий)`,
+      `${trunk} → Узел связи №1 · мод. 1 · вол. 2 (Оранжевый)`,
+      `${trunk} → Оп. 2 · мод. 2 · вол. 11 (Зелёный)`,
     ]);
     const u = await newTenant(db.db);
     const copy = await send(u, "apply", plan((await parse(u, await exportXlsx(t), "x.xlsx")).body));

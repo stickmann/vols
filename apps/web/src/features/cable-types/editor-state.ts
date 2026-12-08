@@ -22,7 +22,7 @@ export interface Draft {
 export const MAX_FIBERS_PER_MODULE = 48;
 export const MAX_MODULES = 48;
 
-export function newDraft(scheme: readonly FiberColor[]): Draft {
+export function newDraft(moduleScheme: readonly FiberColor[], fiberScheme: readonly FiberColor[] = moduleScheme): Draft {
   return {
     name: "",
     construction: "aerial",
@@ -31,7 +31,7 @@ export function newDraft(scheme: readonly FiberColor[]): Draft {
     attenuation1550DbKm: 0.22,
     outerDiameterMm: null,
     notes: "",
-    modules: modulesFromTemplate({ modulesCount: 1, fibersPerModule: 8, moduleColors: scheme, fiberColors: scheme }),
+    modules: modulesFromTemplate({ modulesCount: 1, fibersPerModule: 8, moduleColors: moduleScheme, fiberColors: fiberScheme }),
   };
 }
 
@@ -66,7 +66,13 @@ type Fields = Omit<Draft, "modules">;
 export type Action =
   | { type: "reset"; draft: Draft }
   | { [K in keyof Fields]: { type: "field"; key: K; value: Fields[K] } }[keyof Fields]
-  | { type: "template"; modulesCount: number; fibersPerModule: number; moduleColors: readonly FiberColor[]; fiberColors: readonly FiberColor[] }
+  | {
+      type: "template";
+      modulesCount: number;
+      fibersPerModule: number;
+      moduleColors: readonly FiberColor[];
+      fiberColors: readonly FiberColor[];
+    }
   | { type: "addModule"; fibers: number; moduleColors: readonly FiberColor[]; fiberColors: readonly FiberColor[] }
   | { type: "removeModule"; index: number }
   | { type: "duplicateModule"; index: number }

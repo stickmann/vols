@@ -47,6 +47,11 @@ export const COLOR_SCHEME_PRESETS: ColorSchemePreset[] = [
     colors: [C.red, C.green, C.blue, C.yellow, C.white, C.gray, C.brown, C.violet, C.orange, C.black, C.pink, C.aqua],
   },
   {
+    key: "starter_modules",
+    name: "Модули: красный, зелёный, натуральные",
+    colors: [C.red, C.green, ...Array.from({ length: 10 }, () => C.natural)],
+  },
+  {
     key: "drop",
     name: "Дроп-кабель",
     colors: [C.blue, C.orange, C.green, C.brown],
@@ -57,11 +62,21 @@ export interface CableTypePreset {
   name: string;
   construction: "aerial" | "duct" | "ground" | "indoor" | "drop";
   fiberStandard: string;
-  /** Шаблон: одинаковые модули, цвета модулей и волокон — из одной схемы. */
+  /** Шаблон: одинаковые модули; цвета волокон — из схемы. */
   modulesCount: number;
   fibersPerModule: number;
   colorScheme: string;
+  /** Цвета модулей; без них — та же схема, что у волокон. */
+  moduleColors?: (count: number) => FiberColor[];
 }
+
+/**
+ * Модули стартовых марок — как у отечественных производителей: красный — первый, зелёный — направляющий,
+ * остальные натуральные (счёт от зелёного); единственный модуль — натуральный.
+ * Волокна — по ANSI/TIA-598: синий, оранжевый, зелёный, коричневый…
+ */
+export const STARTER_MODULE_COLORS = (count: number): FiberColor[] =>
+  Array.from({ length: count }, (_, i) => (count === 1 ? C.natural : ([C.red, C.green][i] ?? C.natural)));
 
 const t = (
   name: string,
@@ -69,11 +84,18 @@ const t = (
   modulesCount: number,
   fibersPerModule: number,
   fiberStandard = "G.652D",
-  colorScheme = "ru",
-): CableTypePreset => ({ name, construction, modulesCount, fibersPerModule, fiberStandard, colorScheme });
+): CableTypePreset => ({
+  name,
+  construction,
+  modulesCount,
+  fibersPerModule,
+  fiberStandard,
+  colorScheme: "tia598",
+  moduleColors: STARTER_MODULE_COLORS,
+});
 
 export const CABLE_TYPE_PRESETS: CableTypePreset[] = [
-  t("Дроп 1×4", "drop", 1, 4, "G.657A2", "drop"),
+  { name: "Дроп 1×4", construction: "drop", modulesCount: 1, fibersPerModule: 4, fiberStandard: "G.657A2", colorScheme: "drop" },
   t("ОКСН 1×8", "aerial", 1, 8, "G.657A1"),
   t("ОКСН 2×8 (16)", "aerial", 2, 8),
   t("ОКСН 4×8 (32)", "aerial", 4, 8),
@@ -89,7 +111,7 @@ export function presetModules(p: CableTypePreset): CableModule[] {
   return modulesFromTemplate({
     modulesCount: p.modulesCount,
     fibersPerModule: p.fibersPerModule,
-    moduleColors: scheme.colors,
+    moduleColors: p.moduleColors?.(p.modulesCount) ?? scheme.colors,
     fiberColors: scheme.colors,
   });
 }

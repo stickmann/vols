@@ -58,11 +58,17 @@ export function LibraryDialog({ open, onClose }: { open: boolean; onClose: () =>
       }
     >
       <p className="mb-3 text-sm text-slate-600">
-        Типовые конструкции по правилам окраски производителей из открытых источников. После добавления марку можно
-        поправить. Перед разваркой сверьте цвета с паспортом барабана: производители меняют их по заказу.
+        Типовые конструкции по правилам окраски производителей из открытых источников. После добавления марку можно поправить.
+        Перед разваркой сверьте цвета с паспортом барабана: производители меняют их по заказу.
       </p>
       <div className="mb-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_8rem]">
-        <Input type="search" placeholder="Марка или производитель" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Поиск марки" />
+        <Input
+          type="search"
+          placeholder="Марка или производитель"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Поиск марки"
+        />
         <Select value={maker} onChange={(e) => setMaker(e.target.value)} aria-label="Производитель">
           <option value="">Все производители</option>
           {makers.map(([k, v]) => (
@@ -82,7 +88,10 @@ export function LibraryDialog({ open, onClose }: { open: boolean; onClose: () =>
       </div>
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_17rem]">
-        <ul className="max-h-[50vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200" aria-label="Марки">
+        <ul
+          className="max-h-[50vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200"
+          aria-label="Марки"
+        >
           {rows.length === 0 && <li className="p-3 text-sm text-slate-500">Ничего не найдено</li>}
           {rows.map((i) => {
             const active = picked?.id === i.id;
@@ -125,7 +134,9 @@ export function LibraryDialog({ open, onClose }: { open: boolean; onClose: () =>
                 <CrossSection modules={picked.input.modules} />
               </div>
               {picked.confidence === "partial" && (
-                <Alert tone="warning">Часть правил окраски не подтверждена первоисточником — обязательно сверьте с паспортом.</Alert>
+                <Alert tone="warning">
+                  Часть правил окраски не подтверждена первоисточником — обязательно сверьте с паспортом.
+                </Alert>
               )}
               <dl className="space-y-1.5 text-xs text-slate-600">
                 <div>
@@ -140,7 +151,13 @@ export function LibraryDialog({ open, onClose }: { open: boolean; onClose: () =>
                   <dt className="font-medium text-slate-700">Источники</dt>
                   <dd>
                     {profile.sources.map((s) => (
-                      <a key={s.url} href={s.url} target="_blank" rel="noreferrer" className="block truncate text-brand-700 underline">
+                      <a
+                        key={s.url}
+                        href={s.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block truncate text-brand-700 underline"
+                      >
                         {s.title}
                       </a>
                     ))}

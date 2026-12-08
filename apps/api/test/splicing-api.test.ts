@@ -55,7 +55,7 @@ describe("разварка", () => {
     expect(s.cables).toHaveLength(1);
     expect(s.cables[0]!.side).toBe("b");
     expect(s.cables[0]!.fibers).toHaveLength(8);
-    expect(s.cables[0]!.fibers[0]!.color.name).toBe("Красный");
+    expect(s.cables[0]!.fibers[0]!.color.name).toBe("Синий");
     expect(s.devices[0]!.ports.filter((p) => p.face === "rear")).toHaveLength(8);
   });
 
